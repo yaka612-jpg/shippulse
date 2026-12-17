@@ -1,0 +1,164 @@
+modules:
+  jira:projectPage:
+    - key: shippulse-sprint-light
+      resource: shippulse-ui
+      resolver:
+        function: ui-resolver
+      render: native
+      title: ShipPulse Sprint Light
+  jira:issuePanel:
+    - key: shippulse-issue-guard
+      resource: shippulse-ui
+      resolver:
+        function: ui-resolver
+      render: native
+      title: ShipPulse Delivery Guard
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+  confluence:contentBylineItem:
+    - key: shippulse-spec-byline
+      resource: shippulse-ui
+      resolver:
+        function: ui-resolver
+      render: native
+      title: ShipPulse Spec Sync
+      tooltip: Check if this Confluence spec matches linked Jira decisions
+  rovo:agent:
+    - key: shippulse-delivery-agent
+      name: ShipPulse Delivery Agent
+      description: Checks sprint blockers, scope swaps, duplicate bugs, and Confluence
+        spec sync.
+      prompt: |
+        You are ShipPulse Delivery Agent, an engineering delivery assistant for Jira and Confluence.
+        When asked about sprint readiness, on-time probability, root blockers, scope swaps,
+        duplicate bugs, or stale Confluence specs, call the matching ShipPulse action and reply
+        with the returned traffic light, KPI numbers, and up to three short bullet points.
+        When asked to sync a Confluence spec or apply an unblock plan, call the matching update
+        action and confirm the updated status clearly.
+      conversationStarters:
+        - Inspect sprint pulse for project TD.
+        - Check if any Confluence spec is out of sync.
+        - Apply the sprint unblock and spec sync plan.
+      actions:
+        - inspect-sprint-pulse
+        - detect-spec-drift
+        - sync-confluence-spec
+        - apply-unblock-plan
+  rovo:mcp:
+    - key: shippulse-mcp
+      name: ShipPulse Engineering MCP
+      tools:
+        - inspect-sprint-pulse
+        - detect-spec-drift
+        - sync-confluence-spec
+        - apply-unblock-plan
+  action:
+    - key: inspect-sprint-pulse
+      name: Inspect Sprint Delivery Pulse
+      function: inspect-pulse-fn
+      actionVerb: GET
+      description: Evaluates blocker PageRank, Monte Carlo on-time probability,
+        Knapsack swaps, and spec drift.
+      inputs:
+        projectKey:
+          title: Jira Project Key
+          type: string
+          required: true
+          description: Jira project key such as TD
+    - key: detect-spec-drift
+      name: Detect Spec Drift or Issue Risk
+      function: detect-drift-fn
+      actionVerb: GET
+      description: Compares Confluence spec text against Jira decisions using BM25 and
+        TF-IDF similarity.
+      inputs:
+        issueKey:
+          title: Jira Issue Key
+          type: string
+          required: false
+          description: Optional Jira issue key such as TD-3
+        pageId:
+          title: Confluence Page ID
+          type: string
+          required: false
+          description: Optional Confluence page ID
+    - key: sync-confluence-spec
+      name: Sync Confluence Spec from Jira
+      function: sync-spec-fn
+      actionVerb: UPDATE
+      description: Appends latest Jira architecture decisions to a drifted Confluence
+        spec page.
+      inputs:
+        pageId:
+          title: Confluence Page ID
+          type: string
+          required: true
+          description: Confluence page ID to update
+        projectKey:
+          title: Jira Project Key
+          type: string
+          required: false
+          description: Jira project key such as TD
+    - key: apply-unblock-plan
+      name: Apply Sprint Unblock and Sync Plan
+      function: apply-plan-fn
+      actionVerb: UPDATE
+      description: Syncs drifted Confluence specs, defers Knapsack swap candidates,
+        and triages duplicate bugs.
+      inputs:
+        projectKey:
+          title: Jira Project Key
+          type: string
+          required: true
+          description: Jira project key such as TD
+  trigger:
+    - key: jira-pulse-trigger
+      function: pulse-trigger-fn
+      events:
+        - avi:jira:updated:issue
+      filter:
+        ignoreSelf: true
+    - key: conf-pulse-trigger
+      function: pulse-trigger-fn
+      events:
+        - avi:confluence:updated:page
+  function:
+    - key: ui-resolver
+      handler: index.uiResolver
+    - key: inspect-pulse-fn
+      handler: index.inspectSprintPulseAction
+    - key: detect-drift-fn
+      handler: index.detectSpecDriftAction
+    - key: sync-spec-fn
+      handler: index.syncConfluenceSpecAction
+    - key: apply-plan-fn
+      handler: index.applyUnblockPlanAction
+    - key: pulse-trigger-fn
+      handler: index.onPulseChangeEvent
+resources:
+  - key: shippulse-ui
+    path: src/frontend/index.jsx
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - storage:app
+    - read:confluence-content.all
+    - read:confluence-content.summary
+    - read:page:confluence
+    - write:page:confluence
+    - read:space:confluence
+app:
+  runtime:
+    name: nodejs24.x
+    architecture: arm64
+  rovo:
+    tag: devpulse
+    description: Sprint blocker PageRank, Monte Carlo forecast, and Confluence spec sync.
+    keywords:
+      - sprint
+      - spec
+      - blocker
+      - devops
+      - rovo
+  id: ari:cloud:ecosystem::app/f52ea971-dee7-46a2-88ee-499217ea8be3
